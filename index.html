@@ -16,31 +16,29 @@
             --bg: #f4f7f6;
         }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; color: var(--primary); }
-        header { background: var(--primary); color: white; padding: 1rem; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        header { background: var(--primary); color: white; padding: 1rem; text-align: center; }
         nav { display: flex; justify-content: center; gap: 1rem; padding: 1rem; background: white; }
-        .nav-btn { padding: 0.5rem 1rem; border: none; background: #eee; cursor: pointer; border-radius: 4px; transition: 0.3s; }
+        .nav-btn { padding: 0.5rem 1rem; border: none; background: #eee; cursor: pointer; border-radius: 4px; }
         .nav-btn.active { background: var(--accent); color: white; }
         .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
         .section { display: none; }
         .section.active { display: block; }
-        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
-        .card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 5px solid var(--accent); position: relative; }
-        .card-city-overview { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; }
-        .card-title { font-size: 0.9rem; text-transform: uppercase; color: #7f8c8d; margin-bottom: 0.5rem; }
-        .card-value { font-size: 3rem; font-weight: bold; margin: 0.5rem 0; }
-        .card-status { padding: 0.5rem 1rem; border-radius: 20px; color: white; font-weight: bold; margin-bottom: 1rem; }
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
+        .card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .card-title { font-size: 0.85rem; text-transform: uppercase; color: #7f8c8d; margin-bottom: 0.5rem; }
+        .card-value { font-size: 2.2rem; font-weight: bold; margin: 0.5rem 0; }
+        .status { padding: 0.4rem 0.8rem; border-radius: 20px; color: white; font-weight: bold; display: inline-block; font-size: 0.85rem; }
         .status-good { background: var(--good); }
         .status-fair { background: var(--fair); color: #333; }
         .status-moderate { background: var(--moderate); }
         .status-poor { background: var(--poor); }
         .status-very-poor { background: var(--very-poor); }
-        .sensor-data { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; border-top: 1px solid #eee; padding-top: 1rem; }
-        .sensor-param-name { font-size: 0.8rem; color: #7f8c8d; }
-        .sensor-param-value { font-weight: bold; }
-        #loading { text-align: center; font-size: 1.2rem; display: none; padding: 2rem; }
-        #error { background: #fde8e8; color: #c81e1e; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; display: none; }
+        .info { font-size: 0.9rem; color: #7f8c8d; margin-top: 0.5rem; }
+        #loading { text-align: center; padding: 2rem; font-size: 1.1rem; }
+        #error { background: #fce4e4; color: #c41e3a; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
+        #success { background: #e8f5e9; color: #2e7d32; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
         .meta { text-align: center; margin-top: 2rem; font-size: 0.8rem; color: #7f8c8d; }
-        .weather-icon { position: absolute; top: 1rem; right: 1rem; width: 50px; }
+        .location { font-weight: 600; margin-bottom: 0.5rem; }
         @media (max-width: 600px) { .dashboard { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -48,34 +46,35 @@
 
 <header>
     <h1>Monitoring Powietrza Iława</h1>
-    <p>Dane wyłącznie z OpenWeatherMap API</p>
+    <p>Dane z OpenWeatherMap API - Pogoda & Jakość Powietrza</p>
 </header>
 
 <nav>
-    <button class="nav-btn active" onclick="showSection('overview')">Przegląd</button>
-    <button class="nav-btn" onclick="showSection('sensors')">Lista Czujników</button>
+    <button class="nav-btn active" onclick="switchView('overview')">Przegląd</button>
+    <button class="nav-btn" onclick="switchView('locations')">Lokalizacje</button>
 </nav>
 
 <div class="container">
-    <div id="loading">Pobieranie danych...</div>
-    <div id="error"></div>
+    <div id="loading" style="display:none">Pobieranie danych z OpenWeatherMap...</div>
+    <div id="error" style="display:none"></div>
+    <div id="success" style="display:none"></div>
 
     <section id="overview" class="section active">
         <div id="overviewDashboard" class="dashboard"></div>
     </section>
 
-    <section id="sensors" class="section">
-        <div id="sensorsDashboard" class="dashboard"></div>
+    <section id="locations" class="section">
+        <div id="locationsDashboard" class="dashboard"></div>
     </section>
 
     <div class="meta">
-        Ostatnia aktualizacja: <span id="updateTime">---</span> | Źródło: OpenWeatherMap (Air Pollution & Weather)
+        Ostatnia aktualizacja: <span id="updateTime">---</span>
     </div>
 </div>
 
 <script>
     const API_KEY = 'a10f3f5bc4e49d743543e8536d07faa1';
-    const SENSORS = [
+    const LOCATIONS = [
         { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
         { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
         { name: "Urząd Miasta Iławy", lat: 53.5950, lng: 19.5650 },
@@ -86,125 +85,158 @@
 
     let sensorsData = [];
 
-    function showSection(sectionId) {
-        document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
-        document.getElementById(sectionId).classList.add('active');
+    function switchView(viewId) {
+        document.querySelectorAll('.section').forEach(el => el.style.display = 'none');
+        document.getElementById(viewId).style.display = 'block';
         document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-        if (window.event && window.event.target) window.event.target.classList.add('active');
+        event.target.classList.add('active');
     }
 
-    // Mapowanie AQI OpenWeatherMap (1-5) na polskie statusy
-    function getAQIStatusOWM(aqi) {
+    function getAQILevel(aqi) {
         switch(aqi) {
-            case 1: return { status: "Dobra", class: "good", val: 25 };
-            case 2: return { status: "Zadowalająca", class: "fair", val: 50 };
-            case 3: return { status: "Umiarkowana", class: "moderate", val: 100 };
-            case 4: return { status: "Słaba", class: "poor", val: 150 };
-            case 5: return { status: "Bardzo zła", class: "very-poor", val: 250 };
-            default: return { status: "N/A", class: "", val: 0 };
+            case 1: return { status: "Dobra", class: "status-good" };
+            case 2: return { status: "Zadowalająca", class: "status-fair" };
+            case 3: return { status: "Umiarkowana", class: "status-moderate" };
+            case 4: return { status: "Słaba", class: "status-poor" };
+            case 5: return { status: "Bardzo zła", class: "status-very-poor" };
+            default: return { status: "Nieznana", class: "" };
         }
     }
 
-    function formatValue(value) {
-        if (value === null || value === undefined) return "N/A";
-        return Math.round(value * 10) / 10;
+    function round(val) {
+        return Math.round(val * 10) / 10;
     }
 
-    async function fetchData(lat, lng) {
+    async function fetchWeatherData(lat, lng) {
+        const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${API_KEY}&units=metric&lang=pl`;
+        const pollutionUrl = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lng}&appid=${API_KEY}`;
+
         try {
-            // Pobieramy dane pogodowe i jakość powietrza z OWM
             const [weatherRes, pollutionRes] = await Promise.all([
-                fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${API_KEY}&units=metric&lang=pl`),
-                fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lng}&appid=${API_KEY}`)
+                fetch(weatherUrl),
+                fetch(pollutionUrl)
             ]);
 
-            if (!weatherRes.ok || !pollutionRes.ok) throw new Error("OWM API Error");
+            if (!weatherRes.ok) {
+                throw new Error(`Weather API HTTP ${weatherRes.status}`);
+            }
+            if (!pollutionRes.ok) {
+                throw new Error(`Pollution API HTTP ${pollutionRes.status}`);
+            }
 
             const weather = await weatherRes.json();
             const pollution = await pollutionRes.json();
 
             return {
                 weather,
-                pollution: pollution.list[0]
+                aqi: pollution.list[0].main.aqi,
+                components: pollution.list[0].components
             };
         } catch (e) {
-            console.error(e);
+            console.error(`Fetch error for [${lat}, ${lng}]:`, e.message);
             return null;
         }
     }
 
-    async function loadAllSensors() {
-        document.getElementById("loading").style.display = "block";
-        document.getElementById("error").style.display = "none";
+    async function loadData() {
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('error').style.display = 'none';
+        document.getElementById('success').style.display = 'none';
         sensorsData = [];
-        
-        for (const sensor of SENSORS) {
-            const data = await fetchData(sensor.lat, sensor.lng);
+
+        for (const loc of LOCATIONS) {
+            const data = await fetchWeatherData(loc.lat, loc.lng);
             if (data) {
-                sensorsData.push({ ...sensor, ...data });
+                sensorsData.push({ ...loc, ...data });
             }
-            await new Promise(r => setTimeout(r, 200));
+            await new Promise(r => setTimeout(r, 300));
         }
 
-        document.getElementById("loading").style.display = "none";
-        
-        if (sensorsData.length > 0) {
-            renderOverview();
-            renderSensors();
-            updateTime();
-        } else {
-            document.getElementById("error").style.display = "block";
-            document.getElementById("error").textContent = "Błąd: Nie udało się pobrać danych z OpenWeatherMap. Sprawdź klucz API.";
+        document.getElementById('loading').style.display = 'none';
+
+        if (sensorsData.length === 0) {
+            document.getElementById('error').style.display = 'block';
+            document.getElementById('error').innerHTML = `<strong>Błąd: Brak danych</strong><br>Klucz API: ${API_KEY}<br>Sprawdź konsolę (F12) dla szczegółów błędów.`;
+            return;
         }
+
+        document.getElementById('success').style.display = 'block';
+        document.getElementById('success').innerHTML = `✅ Pomyślnie załadowano ${sensorsData.length}/${LOCATIONS.length} lokalizacji`;
+        renderOverview();
+        renderLocations();
+        updateTime();
     }
 
     function renderOverview() {
-        const dashboard = document.getElementById("overviewDashboard");
-        dashboard.innerHTML = "";
-        
-        let sumAQI = 0, pm25 = 0, pm10 = 0, temp = 0, hum = 0;
+        const container = document.getElementById('overviewDashboard');
+        container.innerHTML = '';
+
+        let sumAQI = 0, pm25 = 0, pm10 = 0, temp = 0, hum = 0, count = 0;
+
         sensorsData.forEach(s => {
-            sumAQI += s.pollution.main.aqi;
-            pm25 += s.pollution.components.pm2_5;
-            pm10 += s.pollution.components.pm10;
-            temp += s.weather.main.temp;
-            hum += s.weather.main.humidity;
+            sumAQI += s.aqi || 0;
+            pm25 += (s.components.pm2_5 || 0);
+            pm10 += (s.components.pm10 || 0);
+            temp += (s.weather.main.temp || 0);
+            hum += (s.weather.main.humidity || 0);
+            count++;
         });
-        
-        const n = sensorsData.length;
-        const avgAQI = Math.round(sumAQI / n);
-        const status = getAQIStatusOWM(avgAQI);
-        
-        dashboard.innerHTML = `
-            <div class="card card-city-overview">
-                <div class="card-title">Jakość Powietrza (OWM Index)</div>
-                <div class="card-value">${avgAQI} / 5</div>
-                <div class="card-status status-${status.class}">${status.status}</div>
+
+        if (count === 0) return;
+
+        const avgAQI = Math.round(sumAQI / count);
+        const status = getAQILevel(avgAQI);
+
+        container.innerHTML = `
+            <div class="card">
+                <div class="card-title">Jakość Powietrza (Średnia)</div>
+                <div class="card-value">${avgAQI}/5</div>
+                <div class="status ${status.class}">${status.status}</div>
             </div>
-            <div class="card"><div class="card-title">PM2.5</div><div class="card-value">${formatValue(pm25/n)}</div><div class="card-unit">µg/m³</div></div>
-            <div class="card"><div class="card-title">PM10</div><div class="card-value">${formatValue(pm10/n)}</div><div class="card-unit">µg/m³</div></div>
-            <div class="card"><div class="card-title">Temperatura</div><div class="card-value">${formatValue(temp/n)}</div><div class="card-unit">°C</div></div>
-            <div class="card"><div class="card-title">Wilgotność</div><div class="card-value">${formatValue(hum/n)}</div><div class="card-unit">%</div></div>
+            <div class="card">
+                <div class="card-title">PM2.5 (Średnia)</div>
+                <div class="card-value">${round(pm25/count)}</div>
+                <div class="info">µg/m³</div>
+            </div>
+            <div class="card">
+                <div class="card-title">PM10 (Średnia)</div>
+                <div class="card-value">${round(pm10/count)}</div>
+                <div class="info">µg/m³</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Temperatura (Średnia)</div>
+                <div class="card-value">${round(temp/count)}°C</div>
+                <div class="info">Pogoda</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Wilgotność (Średnia)</div>
+                <div class="card-value">${round(hum/count)}%</div>
+                <div class="info">Powietrze</div>
+            </div>
         `;
     }
 
-    function renderSensors() {
-        const dashboard = document.getElementById("sensorsDashboard");
-        dashboard.innerHTML = "";
+    function renderLocations() {
+        const container = document.getElementById('locationsDashboard');
+        container.innerHTML = '';
+
         sensorsData.forEach(s => {
-            const status = getAQIStatusOWM(s.pollution.main.aqi);
+            const status = getAQILevel(s.aqi);
             const icon = s.weather.weather[0].icon;
-            dashboard.innerHTML += `
+            const iconUrl = `https://openweathermap.org/img/wn/${icon}@2x.png`;
+
+            container.innerHTML += `
                 <div class="card">
-                    <img class="weather-icon" src="https://openweathermap.org/img/wn/${icon}@2x.png" alt="weather">
-                    <div style="font-weight:bold;margin-bottom:0.5rem">📍 ${s.name}</div>
-                    <div class="card-title">AQI (1-5): ${s.pollution.main.aqi}</div>
-                    <div class="card-status status-${status.class}" style="font-size:0.8rem">${status.status}</div>
-                    <div class="sensor-data">
-                        <div><div class="sensor-param-name">PM2.5</div><div class="sensor-param-value">${formatValue(s.pollution.components.pm2_5)}</div></div>
-                        <div><div class="sensor-param-name">PM10</div><div class="sensor-param-value">${formatValue(s.pollution.components.pm10)}</div></div>
-                        <div><div class="sensor-param-name">Temp.</div><div class="sensor-param-value">${formatValue(s.weather.main.temp)}°C</div></div>
-                        <div><div class="sensor-param-name">Wiatr</div><div class="sensor-param-value">${formatValue(s.weather.wind.speed)} m/s</div></div>
+                    <div class="location">📍 ${s.name}</div>
+                    <img src="${iconUrl}" style="width:60px; height:60px; margin-bottom:0.5rem;">
+                    <div class="card-title">AQI</div>
+                    <div class="card-value">${s.aqi}/5</div>
+                    <div class="status ${status.class}" style="margin-bottom:1rem;">${status.status}</div>
+                    <div style="font-size:0.9rem;">
+                        <div>PM2.5: <strong>${round(s.components.pm2_5)}</strong> µg/m³</div>
+                        <div>PM10: <strong>${round(s.components.pm10)}</strong> µg/m³</div>
+                        <div>Temp: <strong>${round(s.weather.main.temp)}°C</strong></div>
+                        <div>Wilg: <strong>${s.weather.main.humidity}%</strong></div>
                     </div>
                 </div>
             `;
@@ -212,11 +244,11 @@
     }
 
     function updateTime() {
-        document.getElementById("updateTime").textContent = new Date().toLocaleString("pl-PL");
+        document.getElementById('updateTime').textContent = new Date().toLocaleString('pl-PL');
     }
 
-    loadAllSensors();
-    setInterval(loadAllSensors, 900000);
+    loadData();
+    setInterval(loadData, 900000);
 </script>
 </body>
 </html>
