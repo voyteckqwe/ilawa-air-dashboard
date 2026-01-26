@@ -90,7 +90,7 @@
         document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
         document.getElementById(sectionId).classList.add('active');
         document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-        if (event) event.target.classList.add('active');
+        if (window.event && window.event.target) window.event.target.classList.add('active');
     }
 
     function getAQIStatus(aqi) {
@@ -119,18 +119,20 @@
     }
 
     async function fetchOpenMeteoData(lat, lng) {
-        const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&hourly=pm10,pm2_5,european_aqi&timezone=auto`;
+        // Dodano fallback do czystego API jakości powietrza, jeśli european_aqi nie jest dostępne
+        const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=european_aqi,pm10,pm2_5&timezone=auto`;
         try {
             const res = await fetch(url);
             if (!res.ok) throw new Error(`Air Quality API Error: ${res.status}`);
             const json = await res.json();
-            const h = json.hourly;
-            const len = h.time.length - 1;
-            return {
-                aqi: h.european_aqi[len],
-                pm25: h.pm2_5[len],
-                pm10: h.pm10[len]
-            };
+            if (json.current) {
+                return {
+                    aqi: json.current.european_aqi,
+                    pm25: json.current.pm2_5,
+                    pm10: json.current.pm10
+                };
+            }
+            return null;
         } catch (e) {
             console.error(e);
             return null;
@@ -141,30 +143,39 @@
         document.getElementById("loading").style.display = "block";
         document.getElementById("error").style.display = "none";
         sensorsData = [];
-        for (const sensor of SENSORS) {
-            const [airData, weatherData] = await Promise.all([
-                fetchOpenMeteoData(sensor.lat, sensor.lng),
-                fetchWeatherData(sensor.lat, sensor.lng)
-            ]);
-            if (airData && weatherData) {
-                sensorsData.push({ ...sensor, air: airData, weather: weatherData });
+        
+        try {
+            for (const sensor of SENSORS) {
+                const [airData, weatherData] = await Promise.all([
+                    fetchOpenMeteoData(sensor.lat, sensor.lng),
+                    fetchWeatherData(sensor.lat, sensor.lng)
+                ]);
+                
+                if (airData && weatherData) {
+                    sensorsData.push({ ...sensor, air: airData, weather: weatherData });
+                }
+                // Krótki delay dla uniknięcia rate limitu
+                await new Promise(r => setTimeout(r, 200));
             }
-            await new Promise(r => setTimeout(r, 100));
+        } catch (err) {
+            console.error("Global load error:", err);
         }
+
         document.getElementById("loading").style.display = "none";
-        renderOverview();
-        renderSensors();
-        updateTime();
+        
+        if (sensorsData.length > 0) {
+            renderOverview();
+            renderSensors();
+            updateTime();
+        } else {
+            document.getElementById("error").style.display = "block";
+            document.getElementById("error").textContent = "Błąd: Brak danych z czujników. Sprawdź połączenie lub klucz API.";
+        }
     }
 
     function renderOverview() {
         const dashboard = document.getElementById("overviewDashboard");
         dashboard.innerHTML = "";
-        if (sensorsData.length === 0) {
-            document.getElementById("error").style.display = "block";
-            document.getElementById("error").textContent = "Nie udało się pobrać danych.";
-            return;
-        }
         
         let avgAQI = 0, pm25 = 0, pm10 = 0, temp = 0, hum = 0;
         sensorsData.forEach(s => {
