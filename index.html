@@ -1,5 +1,78 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iława Air Dashboard</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --good: #2ecc71;
+            --fair: #f1c40f;
+            --moderate: #e67e22;
+            --poor: #e74c3c;
+            --very-poor: #8e44ad;
+            --bg: #f4f7f6;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; color: var(--primary); }
+        header { background: var(--primary); color: white; padding: 1rem; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        nav { display: flex; justify-content: center; gap: 1rem; padding: 1rem; background: white; }
+        .nav-btn { padding: 0.5rem 1rem; border: none; background: #eee; cursor: pointer; border-radius: 4px; transition: 0.3s; }
+        .nav-btn.active { background: var(--accent); color: white; }
+        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+        .section { display: none; }
+        .section.active { display: block; }
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+        .card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 5px solid var(--accent); }
+        .card-city-overview { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+        .card-title { font-size: 0.9rem; text-transform: uppercase; color: #7f8c8d; margin-bottom: 0.5rem; }
+        .card-value { font-size: 3rem; font-weight: bold; margin: 0.5rem 0; }
+        .card-status { padding: 0.5rem 1rem; border-radius: 20px; color: white; font-weight: bold; margin-bottom: 1rem; }
+        .status-good { background: var(--good); }
+        .status-fair { background: var(--fair); color: #333; }
+        .status-moderate { background: var(--moderate); }
+        .status-poor { background: var(--poor); }
+        .status-very-poor { background: var(--very-poor); }
+        .sensor-data { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; border-top: 1px solid #eee; padding-top: 1rem; }
+        .sensor-param-name { font-size: 0.8rem; color: #7f8c8d; }
+        .sensor-param-value { font-weight: bold; }
+        #loading { text-align: center; font-size: 1.2rem; display: none; padding: 2rem; }
+        #error { background: #fde8e8; color: #c81e1e; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; display: none; }
+        .meta { text-align: center; margin-top: 2rem; font-size: 0.8rem; color: #7f8c8d; }
+        @media (max-width: 600px) { .dashboard { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Monitoring Powietrza Iława</h1>
+    <p>Aktualne dane z czujników Open-Meteo</p>
+</header>
+
+<nav>
+    <button class="nav-btn active" onclick="showSection('overview')">Przegląd</button>
+    <button class="nav-btn" onclick="showSection('sensors')">Lista Czujników</button>
+</nav>
+
+<div class="container">
+    <div id="loading">Pobieranie danych...</div>
+    <div id="error"></div>
+
+    <section id="overview" class="section active">
+        <div id="overviewDashboard" class="dashboard"></div>
+    </section>
+
+    <section id="sensors" class="section">
+        <div id="sensorsDashboard" class="dashboard"></div>
+    </section>
+
+    <div class="meta">
+        Ostatnia aktualizacja: <span id="updateTime">---</span> | Źródło: Open-Meteo Air Quality
+    </div>
+</div>
+
 <script>
-    // Czujniki w Iławie (różne lokalizacje)
     const SENSORS = [
         { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
         { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
@@ -14,7 +87,6 @@
     function showSection(sectionId) {
         document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
         document.getElementById(sectionId).classList.add('active');
-
         document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
         event.target.classList.add('active');
     }
@@ -32,39 +104,24 @@
         return Math.round(value * 10) / 10;
     }
 
-    // Open-Meteo Air Quality API – bez klucza
-    // Dokumentacja: https://open-meteo.com/en/docs/air-quality-api
     async function fetchOpenMeteoData(lat, lng) {
-        const url =
-            `https://air-quality-api.open-meteo.com/v1/air-quality` +
-            `?latitude=${lat}` +
-            `&longitude=${lng}` +
-            `&hourly=pm10,pm2_5,european_aqi,temperature_2m,relative_humidity_2m,surface_pressure` +
-            `&timezone=auto`;
-
+        const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&hourly=pm10,pm2_5,european_aqi,temperature_2m,relative_humidity_2m,surface_pressure&timezone=auto`;
         try {
             const res = await fetch(url);
-
-            if (!res.ok) {
-                throw new Error(`Błąd API Open-Meteo: ${res.status}`);
-            }
-
+            if (!res.ok) throw new Error(`Błąd API: ${res.status}`);
             const json = await res.json();
-
-            // Bierzemy ostatnią godzinę (ostatni indeks z tablicy hourly)
             const h = json.hourly;
             const len = h.time.length - 1;
-
             return {
-                aqi: h.european_aqi[len],                // indeks jakości powietrza
-                pm25: h.pm2_5[len],                      // µg/m³
-                pm10: h.pm10[len],                       // µg/m³
-                temperature: h.temperature_2m[len],      // °C
-                humidity: h.relative_humidity_2m[len],   // %
-                pressure: h.surface_pressure[len] / 100  // hPa (API zwraca Pa)
+                aqi: h.european_aqi[len],
+                pm25: h.pm2_5[len],
+                pm10: h.pm10[len],
+                temperature: h.temperature_2m[len],
+                humidity: h.relative_humidity_2m[len],
+                pressure: h.surface_pressure[len]
             };
         } catch (e) {
-            console.error("Błąd przy pobieraniu danych z Open-Meteo:", e);
+            console.error(e);
             return null;
         }
     }
@@ -73,19 +130,11 @@
         document.getElementById("loading").style.display = "block";
         document.getElementById("error").style.display = "none";
         sensorsData = [];
-
         for (const sensor of SENSORS) {
             const data = await fetchOpenMeteoData(sensor.lat, sensor.lng);
-            if (data) {
-                sensorsData.push({
-                    ...sensor,
-                    data
-                });
-            }
-            // lekkie opóźnienie, żeby nie spamować API
-            await new Promise(resolve => setTimeout(resolve, 100));
+            if (data) sensorsData.push({ ...sensor, data });
+            await new Promise(r => setTimeout(r, 100));
         }
-
         document.getElementById("loading").style.display = "none";
         renderOverview();
         renderSensors();
@@ -95,124 +144,63 @@
     function renderOverview() {
         const dashboard = document.getElementById("overviewDashboard");
         dashboard.innerHTML = "";
-
         if (sensorsData.length === 0) {
             document.getElementById("error").style.display = "block";
-            document.getElementById("error").textContent = "Nie udało się pobrać danych z Open-Meteo.";
+            document.getElementById("error").textContent = "Błąd pobierania danych.";
             return;
         }
-
-        let avgAQI = 0, avgPM25 = 0, avgPM10 = 0, avgTemp = 0, avgHumidity = 0;
-        let countValid = 0;
-
-        sensorsData.forEach(sensor => {
-            const d = sensor.data;
-
-            if (d.aqi !== null && d.aqi !== undefined) {
-                avgAQI += d.aqi;
-                countValid++;
-            }
-
-            avgPM25 += d.pm25 || 0;
-            avgPM10 += d.pm10 || 0;
-            avgTemp += d.temperature || 0;
-            avgHumidity += d.humidity || 0;
+        let avgAQI = 0, pm25 = 0, pm10 = 0, temp = 0, hum = 0;
+        sensorsData.forEach(s => {
+            avgAQI += s.data.aqi || 0;
+            pm25 += s.data.pm25 || 0;
+            pm10 += s.data.pm10 || 0;
+            temp += s.data.temperature || 0;
+            hum += s.data.humidity || 0;
         });
-
-        if (countValid > 0) {
-            avgAQI = avgAQI / countValid;
-            avgPM25 = avgPM25 / sensorsData.length;
-            avgPM10 = avgPM10 / sensorsData.length;
-            avgTemp = avgTemp / sensorsData.length;
-            avgHumidity = avgHumidity / sensorsData.length;
-
-            const aqiStatus = getAQIStatus(avgAQI);
-
-            const overviewCard = document.createElement("div");
-            overviewCard.className = "card card-city-overview";
-            overviewCard.innerHTML = `
-                <div class="card-title">Indeks Jakości Powietrza (EU AQI)</div>
-                <div class="card-location">Całe Miasto (Średnia)</div>
+        const n = sensorsData.length;
+        avgAQI /= n;
+        const status = getAQIStatus(avgAQI);
+        
+        dashboard.innerHTML = `
+            <div class="card card-city-overview">
+                <div class="card-title">Średni AQI Miasta</div>
                 <div class="card-value">${Math.round(avgAQI)}</div>
-                <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
-            `;
-            dashboard.appendChild(overviewCard);
-
-            const params = [
-                { label: "PM2.5", value: avgPM25, unit: "µg/m³" },
-                { label: "PM10", value: avgPM10, unit: "µg/m³" },
-                { label: "🌡️ Temperatura", value: avgTemp, unit: "°C" },
-                { label: "💧 Wilgotność", value: avgHumidity, unit: "%" }
-            ];
-
-            params.forEach(param => {
-                const card = document.createElement("div");
-                card.className = "card";
-                card.innerHTML = `
-                    <div class="card-title">${param.label}</div>
-                    <div class="card-value">${formatValue(param.value)}</div>
-                    <div class="card-unit">${param.unit}</div>
-                `;
-                dashboard.appendChild(card);
-            });
-        }
+                <div class="card-status status-${status.class}">${status.status}</div>
+            </div>
+            <div class="card"><div class="card-title">PM2.5</div><div class="card-value">${formatValue(pm25/n)}</div><div class="card-unit">µg/m³</div></div>
+            <div class="card"><div class="card-title">PM10</div><div class="card-value">${formatValue(pm10/n)}</div><div class="card-unit">µg/m³</div></div>
+            <div class="card"><div class="card-title">Temperatura</div><div class="card-value">${formatValue(temp/n)}</div><div class="card-unit">°C</div></div>
+            <div class="card"><div class="card-title">Wilgotność</div><div class="card-value">${formatValue(hum/n)}</div><div class="card-unit">%</div></div>
+        `;
     }
 
     function renderSensors() {
         const dashboard = document.getElementById("sensorsDashboard");
         dashboard.innerHTML = "";
-
-        sensorsData.forEach(sensor => {
-            const d = sensor.data;
-            const aqi = d.aqi || 0;
-            const aqiStatus = getAQIStatus(aqi);
-
-            const card = document.createElement("div");
-            card.className = "card";
-            card.innerHTML = `
-                <div class="sensor-location">📍 ${sensor.name}</div>
-                <div class="card-title">AQI (EU)</div>
-                <div class="card-value">${Math.round(aqi)}</div>
-                <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
-                <div class="sensor-data">
-                    <div class="sensor-param">
-                        <div class="sensor-param-name">PM2.5</div>
-                        <div class="sensor-param-value">${formatValue(d.pm25)}</div>
-                    </div>
-                    <div class="sensor-param">
-                        <div class="sensor-param-name">PM10</div>
-                        <div class="sensor-param-value">${formatValue(d.pm10)}</div>
-                    </div>
-                    <div class="sensor-param">
-                        <div class="sensor-param-name">Temp.</div>
-                        <div class="sensor-param-value">${formatValue(d.temperature)}°C</div>
-                    </div>
-                    <div class="sensor-param">
-                        <div class="sensor-param-name">Wilg.</div>
-                        <div class="sensor-param-value">${formatValue(d.humidity)}%</div>
+        sensorsData.forEach(s => {
+            const status = getAQIStatus(s.data.aqi);
+            dashboard.innerHTML += `
+                <div class="card">
+                    <div style="font-weight:bold;margin-bottom:0.5rem">📍 ${s.name}</div>
+                    <div class="card-title">AQI: ${Math.round(s.data.aqi)}</div>
+                    <div class="card-status status-${status.class}" style="font-size:0.8rem">${status.status}</div>
+                    <div class="sensor-data">
+                        <div><div class="sensor-param-name">PM2.5</div><div class="sensor-param-value">${formatValue(s.data.pm25)}</div></div>
+                        <div><div class="sensor-param-name">PM10</div><div class="sensor-param-value">${formatValue(s.data.pm10)}</div></div>
+                        <div><div class="sensor-param-name">Temp.</div><div class="sensor-param-value">${formatValue(s.data.temperature)}°C</div></div>
+                        <div><div class="sensor-param-name">Wilg.</div><div class="sensor-param-value">${formatValue(s.data.humidity)}%</div></div>
                     </div>
                 </div>
-                <div class="card-meta">Ciśnienie: ${formatValue(d.pressure)} hPa</div>
             `;
-            dashboard.appendChild(card);
         });
     }
 
     function updateTime() {
-        const now = new Date().toLocaleString("pl-PL", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit"
-        });
-        document.getElementById("updateTime").textContent = now;
+        document.getElementById("updateTime").textContent = new Date().toLocaleString("pl-PL");
     }
 
-    // Start
     loadAllSensors();
-
-    // Odśwież co 15 minut
     setInterval(loadAllSensors, 900000);
 </script>
+</body>
+</html>
