@@ -1,763 +1,218 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Jakości Powietrza – Iława</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+<script>
+    // Czujniki w Iławie (różne lokalizacje)
+    const SENSORS = [
+        { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
+        { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
+        { name: "Urząd Miasta Iławy", lat: 53.5950, lng: 19.5650 },
+        { name: "Park Miejski", lat: 53.5920, lng: 19.5720 },
+        { name: "Dworzec Kolejowy", lat: 53.5880, lng: 19.5670 },
+        { name: "Centrum Handlowe", lat: 53.5960, lng: 19.5730 }
+    ];
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            color: #f1f5f9;
-            min-height: 100vh;
-            padding: 20px;
-        }
+    let sensorsData = [];
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
+    function showSection(sectionId) {
+        document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
+        document.getElementById(sectionId).classList.add('active');
 
-        header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding: 30px 20px;
-            background: rgba(3, 102, 214, 0.1);
-            border-radius: 12px;
-            border: 1px solid rgba(3, 102, 214, 0.3);
-        }
+        document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+    }
 
-        h1 {
-            font-size: 2.5rem;
-            margin-bottom: 10px;
-            color: #38bdf8;
-            text-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);
-        }
+    function getAQIStatus(aqi) {
+        if (aqi <= 50) return { status: "Dobra", class: "good" };
+        if (aqi <= 100) return { status: "Zadowalająca", class: "fair" };
+        if (aqi <= 150) return { status: "Umiarkowana", class: "moderate" };
+        if (aqi <= 200) return { status: "Słaba", class: "poor" };
+        return { status: "Bardzo zła", class: "very-poor" };
+    }
 
-        .subtitle {
-            font-size: 1.1rem;
-            color: #cbd5e1;
-            margin-bottom: 10px;
-        }
+    function formatValue(value) {
+        if (value === null || value === undefined) return "N/A";
+        return Math.round(value * 10) / 10;
+    }
 
-        .last-update {
-            font-size: 0.9rem;
-            color: #94a3b8;
-        }
+    // Open-Meteo Air Quality API – bez klucza
+    // Dokumentacja: https://open-meteo.com/en/docs/air-quality-api
+    async function fetchOpenMeteoData(lat, lng) {
+        const url =
+            `https://air-quality-api.open-meteo.com/v1/air-quality` +
+            `?latitude=${lat}` +
+            `&longitude=${lng}` +
+            `&hourly=pm10,pm2_5,european_aqi,temperature_2m,relative_humidity_2m,surface_pressure` +
+            `&timezone=auto`;
 
-        /* Przyciski nawigacji */
-        .nav-tabs {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 30px;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
+        try {
+            const res = await fetch(url);
 
-        .nav-btn {
-            padding: 12px 24px;
-            border: none;
-            border-radius: 8px;
-            background: rgba(148, 163, 184, 0.1);
-            color: #cbd5e1;
-            cursor: pointer;
-            font-size: 1rem;
-            font-weight: 500;
-            transition: all 0.3s ease;
-            border: 1px solid rgba(148, 163, 184, 0.2);
-        }
-
-        .nav-btn:hover {
-            background: rgba(56, 189, 248, 0.2);
-            border-color: rgba(56, 189, 248, 0.5);
-            color: #38bdf8;
-        }
-
-        .nav-btn.active {
-            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-            border-color: #38bdf8;
-            color: #ffffff;
-            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
-        }
-
-        /* Sekcje */
-        .section {
-            display: none;
-        }
-
-        .section.active {
-            display: block;
-            animation: fadeIn 0.3s ease;
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        /* Dashboard Grid */
-        .dashboard {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-
-        .card {
-            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            border-radius: 12px;
-            padding: 25px;
-            backdrop-filter: blur(10px);
-            transition: all 0.3s ease;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        .card:hover {
-            border-color: rgba(38, 198, 218, 0.5);
-            box-shadow: 0 12px 48px rgba(38, 198, 218, 0.15);
-            transform: translateY(-4px);
-        }
-
-        .card-title {
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            color: #94a3b8;
-            letter-spacing: 1px;
-            margin-bottom: 12px;
-        }
-
-        .card-location {
-            font-size: 1.2rem;
-            font-weight: 600;
-            color: #38bdf8;
-            margin-bottom: 15px;
-        }
-
-        .card-value {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin-bottom: 8px;
-            color: #38bdf8;
-        }
-
-        .card-unit {
-            font-size: 0.9rem;
-            color: #cbd5e1;
-            margin-bottom: 12px;
-        }
-
-        .card-status {
-            font-size: 0.85rem;
-            padding: 8px 12px;
-            border-radius: 6px;
-            display: inline-block;
-            font-weight: 500;
-            margin-bottom: 10px;
-        }
-
-        .card-meta {
-            font-size: 0.8rem;
-            color: #94a3b8;
-            margin-top: 10px;
-        }
-
-        /* Card fullwidth dla przeglądu miasta */
-        .card-city-overview {
-            grid-column: 1 / -1;
-            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .card-city-overview .card-value {
-            color: #ffffff;
-            font-size: 4rem;
-        }
-
-        .card-city-overview .card-location {
-            color: rgba(255, 255, 255, 0.9);
-            font-size: 1.5rem;
-        }
-
-        .card-city-overview .card-title {
-            color: rgba(255, 255, 255, 0.8);
-        }
-
-        .card-city-overview .card-unit {
-            color: rgba(255, 255, 255, 0.7);
-        }
-
-        .card-city-overview .card-status {
-            background: rgba(255, 255, 255, 0.2);
-            color: #ffffff;
-            font-size: 1rem;
-            padding: 12px 16px;
-        }
-
-        /* Status Colors */
-        .status-good {
-            background: rgba(34, 197, 94, 0.2);
-            color: #86efac;
-        }
-
-        .status-fair {
-            background: rgba(251, 191, 36, 0.2);
-            color: #fcd34d;
-        }
-
-        .status-moderate {
-            background: rgba(249, 115, 22, 0.2);
-            color: #fed7aa;
-        }
-
-        .status-poor {
-            background: rgba(239, 68, 68, 0.2);
-            color: #fca5a5;
-        }
-
-        .status-very-poor {
-            background: rgba(126, 34, 206, 0.2);
-            color: #d8b4fe;
-        }
-
-        /* Info Section */
-        .info-section {
-            background: rgba(30, 41, 59, 0.8);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            border-radius: 12px;
-            padding: 30px;
-            margin-top: 30px;
-        }
-
-        .info-section h2 {
-            color: #38bdf8;
-            margin-bottom: 20px;
-            font-size: 1.3rem;
-        }
-
-        .info-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-
-        .info-item {
-            background: rgba(20, 33, 47, 0.6);
-            padding: 15px;
-            border-radius: 8px;
-            border-left: 3px solid #38bdf8;
-        }
-
-        .info-item-title {
-            color: #38bdf8;
-            font-weight: 600;
-            margin-bottom: 8px;
-            font-size: 1rem;
-        }
-
-        .info-item-desc {
-            color: #cbd5e1;
-            font-size: 0.95rem;
-            line-height: 1.5;
-        }
-
-        .aqi-scale {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 12px;
-            margin-top: 20px;
-        }
-
-        .aqi-level {
-            padding: 15px;
-            border-radius: 8px;
-            text-align: center;
-            font-weight: 500;
-        }
-
-        .aqi-level-good {
-            background: rgba(34, 197, 94, 0.2);
-            color: #86efac;
-            border: 1px solid rgba(34, 197, 94, 0.4);
-        }
-
-        .aqi-level-fair {
-            background: rgba(251, 191, 36, 0.2);
-            color: #fcd34d;
-            border: 1px solid rgba(251, 191, 36, 0.4);
-        }
-
-        .aqi-level-moderate {
-            background: rgba(249, 115, 22, 0.2);
-            color: #fed7aa;
-            border: 1px solid rgba(249, 115, 22, 0.4);
-        }
-
-        .aqi-level-poor {
-            background: rgba(239, 68, 68, 0.2);
-            color: #fca5a5;
-            border: 1px solid rgba(239, 68, 68, 0.4);
-        }
-
-        .aqi-level-very-poor {
-            background: rgba(126, 34, 206, 0.2);
-            color: #d8b4fe;
-            border: 1px solid rgba(126, 34, 206, 0.4);
-        }
-
-        .aqi-range {
-            font-size: 0.8rem;
-            opacity: 0.8;
-        }
-
-        .loading {
-            text-align: center;
-            padding: 40px 20px;
-            color: #38bdf8;
-        }
-
-        .spinner {
-            border: 3px solid rgba(56, 189, 248, 0.2);
-            border-top: 3px solid #38bdf8;
-            border-radius: 50%;
-            width: 40px;
-            height: 40px;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 15px;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        .error {
-            background: rgba(239, 68, 68, 0.15);
-            border: 1px solid #ef4444;
-            color: #fca5a5;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-
-        .sensor-location {
-            font-weight: 500;
-            color: #38bdf8;
-            margin-bottom: 15px;
-        }
-
-        .sensor-data {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-bottom: 15px;
-        }
-
-        .sensor-param {
-            background: rgba(20, 33, 47, 0.6);
-            padding: 10px;
-            border-radius: 6px;
-            border-left: 2px solid #38bdf8;
-        }
-
-        .sensor-param-name {
-            font-size: 0.8rem;
-            color: #94a3b8;
-            text-transform: uppercase;
-        }
-
-        .sensor-param-value {
-            font-size: 1.3rem;
-            font-weight: 600;
-            color: #38bdf8;
-        }
-
-        @media (max-width: 768px) {
-            h1 {
-                font-size: 1.8rem;
+            if (!res.ok) {
+                throw new Error(`Błąd API Open-Meteo: ${res.status}`);
             }
 
-            .nav-tabs {
-                gap: 8px;
-            }
+            const json = await res.json();
 
-            .nav-btn {
-                padding: 10px 16px;
-                font-size: 0.9rem;
-            }
+            // Bierzemy ostatnią godzinę (ostatni indeks z tablicy hourly)
+            const h = json.hourly;
+            const len = h.time.length - 1;
 
-            .card-value {
-                font-size: 2rem;
-            }
-
-            .card-city-overview .card-value {
-                font-size: 3rem;
-            }
-
-            .dashboard {
-                grid-template-columns: 1fr;
-            }
-
-            .info-grid {
-                grid-template-columns: 1fr;
-            }
+            return {
+                aqi: h.european_aqi[len],                // indeks jakości powietrza
+                pm25: h.pm2_5[len],                      // µg/m³
+                pm10: h.pm10[len],                       // µg/m³
+                temperature: h.temperature_2m[len],      // °C
+                humidity: h.relative_humidity_2m[len],   // %
+                pressure: h.surface_pressure[len] / 100  // hPa (API zwraca Pa)
+            };
+        } catch (e) {
+            console.error("Błąd przy pobieraniu danych z Open-Meteo:", e);
+            return null;
         }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <header>
-            <h1>🌍 Monitoring Jakości Powietrza</h1>
-            <p class="subtitle">Iława</p>
-            <div class="last-update">
-                Ostatnia aktualizacja: <span id="updateTime">Ładowanie...</span>
-            </div>
-        </header>
+    }
 
-        <!-- Przyciski nawigacji -->
-        <div class="nav-tabs">
-            <button class="nav-btn active" onclick="showSection('overview')">📊 Przegląd Miasta</button>
-            <button class="nav-btn" onclick="showSection('sensors')">📍 Czujniki Szczegółowo</button>
-            <button class="nav-btn" onclick="showSection('info')">ℹ️ Informacje</button>
-        </div>
+    async function loadAllSensors() {
+        document.getElementById("loading").style.display = "block";
+        document.getElementById("error").style.display = "none";
+        sensorsData = [];
 
-        <!-- Sekcja: Przegląd Miasta -->
-        <section id="overview" class="section active">
-            <div id="error" class="error" style="display: none;"></div>
-            <div id="loading" class="loading">
-                <div class="spinner"></div>
-                Pobieranie danych z Airly...
-            </div>
-            <div id="overviewDashboard" class="dashboard"></div>
-        </section>
-
-        <!-- Sekcja: Czujniki Szczegółowo -->
-        <section id="sensors" class="section">
-            <div id="sensorsDashboard" class="dashboard"></div>
-        </section>
-
-        <!-- Sekcja: Informacje -->
-        <section id="info" class="section">
-            <div class="info-section">
-                <h2>📊 Co oznaczają te wartości?</h2>
-                <div class="info-grid">
-                    <div class="info-item">
-                        <div class="info-item-title">AQI (Air Quality Index)</div>
-                        <div class="info-item-desc">Ogólny wskaźnik jakości powietrza (0-500+). Im wyższa wartość, tym gorsza jakość powietrza.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">PM2.5</div>
-                        <div class="info-item-desc">Cząstki stałe mniejsze niż 2,5 mikrometra. Najbardziej szkodliwe dla zdrowia, łatwo przenikają do płuc.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">PM10</div>
-                        <div class="info-item-desc">Cząstki stałe mniejsze niż 10 mikrometrów. Powodują drażnienie dróg oddechowych i gardła.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">Temperatura</div>
-                        <div class="info-item-desc">Aktualna temperatura powietrza w stopniach Celsjusza (°C). Wpływa na rozprzestrzenianie się zanieczyszczeń.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">Wilgotność</div>
-                        <div class="info-item-desc">Zawartość pary wodnej w powietrzu wyrażona w procentach (0-100%). Wpływa na kondycję zdrowotną.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">Ciśnienie</div>
-                        <div class="info-item-desc">Ciśnienie atmosferyczne w hektopaskalach (hPa). Wyższe ciśnienie zwykle wiąże się z lepszą pogodą.</div>
-                    </div>
-                </div>
-
-                <h2 style="margin-top: 30px;">📈 Skala AQI</h2>
-                <div class="aqi-scale">
-                    <div class="aqi-level aqi-level-good">
-                        <strong>0-50</strong>
-                        <div class="aqi-range">Dobra ✅</div>
-                    </div>
-                    <div class="aqi-level aqi-level-fair">
-                        <strong>51-100</strong>
-                        <div class="aqi-range">Zadowalająca ✔️</div>
-                    </div>
-                    <div class="aqi-level aqi-level-moderate">
-                        <strong>101-150</strong>
-                        <div class="aqi-range">Umiarkowana ⚠️</div>
-                    </div>
-                    <div class="aqi-level aqi-level-poor">
-                        <strong>151-200</strong>
-                        <div class="aqi-range">Słaba ❌</div>
-                    </div>
-                    <div class="aqi-level aqi-level-very-poor">
-                        <strong>201+</strong>
-                        <div class="aqi-range">Bardzo zła 🚫</div>
-                    </div>
-                </div>
-
-                <h2 style="margin-top: 30px;">🏥 Wpływ na Zdrowie</h2>
-                <div class="info-grid">
-                    <div class="info-item">
-                        <div class="info-item-title">AQI 0-50 (Dobra)</div>
-                        <div class="info-item-desc">Powietrze nie stanowi zagrożenia. Aktywności na świeżym powietrzu są bezpieczne.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">AQI 51-100 (Zadowalająca)</div>
-                        <div class="info-item-desc">Powietrze jest akceptowalne. Wrażliwe osoby mogą odczuwać nieznaczne objawy.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">AQI 101-150 (Umiarkowana)</div>
-                        <div class="info-item-desc">Członkowie wrażliwych grup mogą doświadczać efektów zdrowotnych. Ogranicza się aktywności na świeżym powietrzu.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">AQI 151-200 (Słaba)</div>
-                        <div class="info-item-desc">Wszyscy mogą zacząć doświadczać efektów zdrowotnych. Rekomenduje się ograniczyć działalność na świeżym powietrzu.</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-title">AQI 201+ (Bardzo zła)</div>
-                        <div class="info-item-desc">Wiele osób będzie dotkniętych poważnymi efektami zdrowotnymi. Nie wychodzić na świeże powietrze bez maseczki.</div>
-                    </div>
-                </div>
-
-                <h2 style="margin-top: 30px;">📍 Czujniki Airly w Iławie</h2>
-                <p style="color: #cbd5e1; margin-bottom: 15px;">
-                    System monitorowania Iławy wykorzystuje kilka czujników Airly rozmieszczonych w różnych części miasta.
-                    Każdy czujnik zbiera dane o jakości powietrza w swoim lokalnym obszarze, co pozwala na szczegółową analizę
-                    zmian jakości powietrza w różnych dzielnicach miasta.
-                </p>
-            </div>
-        </section>
-    </div>
-
-    <script>
-        const AIRLY_API_KEY = "bwrLt0iQSgZ35GhQYn3V3HGzmkZ0Y1HQ";
-
-        // Czujniki w Iławie (różne lokalizacje)
-        const SENSORS = [
-            { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
-            { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
-            { name: "Urząd Miasta Iławy", lat: 53.5950, lng: 19.5650 },
-            { name: "Park Miejski", lat: 53.5920, lng: 19.5720 },
-            { name: "Dworzec Kolejowy", lat: 53.5880, lng: 19.5670 },
-            { name: "Centrum Handlowe", lat: 53.5960, lng: 19.5730 }
-        ];
-
-        let sensorsData = [];
-
-        function showSection(sectionId) {
-            // Ukryj wszystkie sekcje
-            document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
-            
-            // Pokaż wybraną sekcję
-            document.getElementById(sectionId).classList.add('active');
-
-            // Aktualizuj przyciski
-            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-            event.target.classList.add('active');
-        }
-
-        function getAQIStatus(aqi) {
-            if (aqi <= 50) return { status: "Dobra", class: "good" };
-            if (aqi <= 100) return { status: "Zadowalająca", class: "fair" };
-            if (aqi <= 150) return { status: "Umiarkowana", class: "moderate" };
-            if (aqi <= 200) return { status: "Słaba", class: "poor" };
-            return { status: "Bardzo zła", class: "very-poor" };
-        }
-
-        function formatValue(value) {
-            if (value === null || value === undefined) return "N/A";
-            return Math.round(value * 10) / 10;
-        }
-
-        async function fetchAirlyData(lat, lng) {
-            const url = `https://airapi.airly.eu/v2/measurements/point?lat=${lat}&lng=${lng}`;
-            try {
-                const res = await fetch(url, {
-                    headers: {
-                        "Accept": "application/json",
-                        "apikey": AIRLY_API_KEY
-                    }
-                });
-
-                if (!res.ok) {
-                    throw new Error(`Błąd API: ${res.status}`);
-                }
-
-                return await res.json();
-            } catch (e) {
-                console.error("Błąd przy pobieraniu danych:", e);
-                return null;
-            }
-        }
-
-        async function loadAllSensors() {
-            document.getElementById("loading").style.display = "block";
-            sensorsData = [];
-
-            for (const sensor of SENSORS) {
-                const data = await fetchAirlyData(sensor.lat, sensor.lng);
-                if (data) {
-                    sensorsData.push({
-                        ...sensor,
-                        data: data
-                    });
-                }
-                // Opóźnienie aby nie przytłoczyć API
-                await new Promise(resolve => setTimeout(resolve, 100));
-            }
-
-            document.getElementById("loading").style.display = "none";
-            renderOverview();
-            renderSensors();
-            updateTime();
-        }
-
-        function renderOverview() {
-            const dashboard = document.getElementById("overviewDashboard");
-            dashboard.innerHTML = "";
-
-            if (sensorsData.length === 0) {
-                document.getElementById("error").style.display = "block";
-                document.getElementById("error").textContent = "Nie udało się pobrać danych z Airly.";
-                return;
-            }
-
-            // Oblicz średnie wartości
-            let avgAQI = 0, avgPM25 = 0, avgPM10 = 0, avgTemp = 0, avgHumidity = 0;
-            let countValid = 0;
-
-            sensorsData.forEach(sensor => {
-                const current = sensor.data.current;
-                const values = current.values;
-                const indexes = current.indexes;
-
-                if (indexes[0]) {
-                    avgAQI += indexes[0].value;
-                    countValid++;
-                }
-
-                const pm25 = values.find(v => v.name === "PM25")?.value || 0;
-                const pm10 = values.find(v => v.name === "PM10")?.value || 0;
-                const temp = values.find(v => v.name === "TEMPERATURE")?.value || 0;
-                const hum = values.find(v => v.name === "HUMIDITY")?.value || 0;
-
-                avgPM25 += pm25;
-                avgPM10 += pm10;
-                avgTemp += temp;
-                avgHumidity += hum;
-            });
-
-            if (countValid > 0) {
-                avgAQI = avgAQI / countValid;
-                avgPM25 = avgPM25 / sensorsData.length;
-                avgPM10 = avgPM10 / sensorsData.length;
-                avgTemp = avgTemp / sensorsData.length;
-                avgHumidity = avgHumidity / sensorsData.length;
-
-                const aqiStatus = getAQIStatus(avgAQI);
-
-                // Karta Przeglądu Miasta
-                const overviewCard = document.createElement("div");
-                overviewCard.className = "card card-city-overview";
-                overviewCard.innerHTML = `
-                    <div class="card-title">Indeks Jakości Powietrza</div>
-                    <div class="card-location">Całe Miasto (Średnia)</div>
-                    <div class="card-value">${Math.round(avgAQI)}</div>
-                    <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
-                `;
-                dashboard.appendChild(overviewCard);
-
-                // Karty parametrów
-                const params = [
-                    { label: "PM2.5", value: avgPM25, unit: "µg/m³" },
-                    { label: "PM10", value: avgPM10, unit: "µg/m³" },
-                    { label: "🌡️ Temperatura", value: avgTemp, unit: "°C" },
-                    { label: "💧 Wilgotność", value: avgHumidity, unit: "%" }
-                ];
-
-                params.forEach(param => {
-                    const card = document.createElement("div");
-                    card.className = "card";
-                    card.innerHTML = `
-                        <div class="card-title">${param.label}</div>
-                        <div class="card-value">${formatValue(param.value)}</div>
-                        <div class="card-unit">${param.unit}</div>
-                    `;
-                    dashboard.appendChild(card);
+        for (const sensor of SENSORS) {
+            const data = await fetchOpenMeteoData(sensor.lat, sensor.lng);
+            if (data) {
+                sensorsData.push({
+                    ...sensor,
+                    data
                 });
             }
+            // lekkie opóźnienie, żeby nie spamować API
+            await new Promise(resolve => setTimeout(resolve, 100));
         }
 
-        function renderSensors() {
-            const dashboard = document.getElementById("sensorsDashboard");
-            dashboard.innerHTML = "";
+        document.getElementById("loading").style.display = "none";
+        renderOverview();
+        renderSensors();
+        updateTime();
+    }
 
-            sensorsData.forEach(sensor => {
-                const current = sensor.data.current;
-                const values = current.values;
-                const indexes = current.indexes;
+    function renderOverview() {
+        const dashboard = document.getElementById("overviewDashboard");
+        dashboard.innerHTML = "";
 
-                const pm25 = values.find(v => v.name === "PM25")?.value || 0;
-                const pm10 = values.find(v => v.name === "PM10")?.value || 0;
-                const temp = values.find(v => v.name === "TEMPERATURE")?.value || 0;
-                const hum = values.find(v => v.name === "HUMIDITY")?.value || 0;
-                const pressure = values.find(v => v.name === "PRESSURE")?.value || 0;
-                const aqi = indexes[0]?.value || 0;
-                const aqiDesc = indexes[0]?.description || "Brak danych";
+        if (sensorsData.length === 0) {
+            document.getElementById("error").style.display = "block";
+            document.getElementById("error").textContent = "Nie udało się pobrać danych z Open-Meteo.";
+            return;
+        }
 
-                const aqiStatus = getAQIStatus(aqi);
+        let avgAQI = 0, avgPM25 = 0, avgPM10 = 0, avgTemp = 0, avgHumidity = 0;
+        let countValid = 0;
 
+        sensorsData.forEach(sensor => {
+            const d = sensor.data;
+
+            if (d.aqi !== null && d.aqi !== undefined) {
+                avgAQI += d.aqi;
+                countValid++;
+            }
+
+            avgPM25 += d.pm25 || 0;
+            avgPM10 += d.pm10 || 0;
+            avgTemp += d.temperature || 0;
+            avgHumidity += d.humidity || 0;
+        });
+
+        if (countValid > 0) {
+            avgAQI = avgAQI / countValid;
+            avgPM25 = avgPM25 / sensorsData.length;
+            avgPM10 = avgPM10 / sensorsData.length;
+            avgTemp = avgTemp / sensorsData.length;
+            avgHumidity = avgHumidity / sensorsData.length;
+
+            const aqiStatus = getAQIStatus(avgAQI);
+
+            const overviewCard = document.createElement("div");
+            overviewCard.className = "card card-city-overview";
+            overviewCard.innerHTML = `
+                <div class="card-title">Indeks Jakości Powietrza (EU AQI)</div>
+                <div class="card-location">Całe Miasto (Średnia)</div>
+                <div class="card-value">${Math.round(avgAQI)}</div>
+                <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
+            `;
+            dashboard.appendChild(overviewCard);
+
+            const params = [
+                { label: "PM2.5", value: avgPM25, unit: "µg/m³" },
+                { label: "PM10", value: avgPM10, unit: "µg/m³" },
+                { label: "🌡️ Temperatura", value: avgTemp, unit: "°C" },
+                { label: "💧 Wilgotność", value: avgHumidity, unit: "%" }
+            ];
+
+            params.forEach(param => {
                 const card = document.createElement("div");
                 card.className = "card";
                 card.innerHTML = `
-                    <div class="sensor-location">📍 ${sensor.name}</div>
-                    <div class="card-title">AQI (${aqiDesc})</div>
-                    <div class="card-value">${Math.round(aqi)}</div>
-                    <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
-                    <div class="sensor-data">
-                        <div class="sensor-param">
-                            <div class="sensor-param-name">PM2.5</div>
-                            <div class="sensor-param-value">${formatValue(pm25)}</div>
-                        </div>
-                        <div class="sensor-param">
-                            <div class="sensor-param-name">PM10</div>
-                            <div class="sensor-param-value">${formatValue(pm10)}</div>
-                        </div>
-                        <div class="sensor-param">
-                            <div class="sensor-param-name">Temp.</div>
-                            <div class="sensor-param-value">${formatValue(temp)}°C</div>
-                        </div>
-                        <div class="sensor-param">
-                            <div class="sensor-param-name">Wilg.</div>
-                            <div class="sensor-param-value">${formatValue(hum)}%</div>
-                        </div>
-                    </div>
-                    <div class="card-meta">Ciśnienie: ${formatValue(pressure)} hPa</div>
+                    <div class="card-title">${param.label}</div>
+                    <div class="card-value">${formatValue(param.value)}</div>
+                    <div class="card-unit">${param.unit}</div>
                 `;
                 dashboard.appendChild(card);
             });
         }
+    }
 
-        function updateTime() {
-            const now = new Date().toLocaleString("pl-PL", {
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit"
-            });
-            document.getElementById("updateTime").textContent = now;
-        }
+    function renderSensors() {
+        const dashboard = document.getElementById("sensorsDashboard");
+        dashboard.innerHTML = "";
 
-        // Załaduj przy starcie
-        loadAllSensors();
+        sensorsData.forEach(sensor => {
+            const d = sensor.data;
+            const aqi = d.aqi || 0;
+            const aqiStatus = getAQIStatus(aqi);
 
-        // Odśwież co 15 minut
-        setInterval(loadAllSensors, 900000);
-    </script>
-</body>
-</html>
+            const card = document.createElement("div");
+            card.className = "card";
+            card.innerHTML = `
+                <div class="sensor-location">📍 ${sensor.name}</div>
+                <div class="card-title">AQI (EU)</div>
+                <div class="card-value">${Math.round(aqi)}</div>
+                <div class="card-status status-${aqiStatus.class}">${aqiStatus.status}</div>
+                <div class="sensor-data">
+                    <div class="sensor-param">
+                        <div class="sensor-param-name">PM2.5</div>
+                        <div class="sensor-param-value">${formatValue(d.pm25)}</div>
+                    </div>
+                    <div class="sensor-param">
+                        <div class="sensor-param-name">PM10</div>
+                        <div class="sensor-param-value">${formatValue(d.pm10)}</div>
+                    </div>
+                    <div class="sensor-param">
+                        <div class="sensor-param-name">Temp.</div>
+                        <div class="sensor-param-value">${formatValue(d.temperature)}°C</div>
+                    </div>
+                    <div class="sensor-param">
+                        <div class="sensor-param-name">Wilg.</div>
+                        <div class="sensor-param-value">${formatValue(d.humidity)}%</div>
+                    </div>
+                </div>
+                <div class="card-meta">Ciśnienie: ${formatValue(d.pressure)} hPa</div>
+            `;
+            dashboard.appendChild(card);
+        });
+    }
+
+    function updateTime() {
+        const now = new Date().toLocaleString("pl-PL", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+        });
+        document.getElementById("updateTime").textContent = now;
+    }
+
+    // Start
+    loadAllSensors();
+
+    // Odśwież co 15 minut
+    setInterval(loadAllSensors, 900000);
+</script>
