@@ -50,12 +50,12 @@
 </header>
 
 <nav>
-    <button class="nav-btn active" onclick="switchView('overview')">Przegląd</button>
-    <button class="nav-btn" onclick="switchView('locations')">Lokalizacje</button>
+    <button class="nav-btn active" onclick="switchView(event, 'overview')">Przegląd</button>
+    <button class="nav-btn" onclick="switchView(event, 'locations')">Lokalizacje</button>
 </nav>
 
 <div class="container">
-    <div id="loading" style="display:none">Pobieranie danych z OpenWeatherMap...</div>
+    <div id="loading" style="display:none">Pobieranie danych z OpenWeatherMap... ⏳</div>
     <div id="error" style="display:none"></div>
     <div id="success" style="display:none"></div>
 
@@ -85,11 +85,15 @@
 
     let sensorsData = [];
 
-    function switchView(viewId) {
+    function switchView(event, viewId) {
         document.querySelectorAll('.section').forEach(el => el.style.display = 'none');
         document.getElementById(viewId).style.display = 'block';
         document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-        event.target.classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    function getWHOPercentage(value, limit) {
+        return Math.round((value / limit) * 100);
     }
 
     function getAQILevel(aqi) {
@@ -142,6 +146,27 @@
         document.getElementById('loading').style.display = 'block';
         document.getElementById('error').style.display = 'none';
         document.getElementById('success').style.display = 'none';
+
+        const cachedData = localStorage.getItem('ilawaAirData');
+        const cacheTime = localStorage.getItem('ilawaAirDataTime');
+        const now = new Date().getTime();
+
+        if (cachedData && cacheTime && (now - parseInt(cacheTime)) < 900000) {
+            sensorsData = JSON.parse(cachedData);
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('success').style.display = 'block';
+            document.getElementById('success').innerHTML = `✅ Pomyślnie załadowano dane (z pamięci podręcznej)`;
+
+            setTimeout(() => {
+                document.getElementById('success').style.display = 'none';
+            }, 3000);
+
+            renderOverview();
+            renderLocations();
+            updateTime(parseInt(cacheTime));
+            return;
+        }
+
         sensorsData = [];
 
         for (const loc of LOCATIONS) {
@@ -160,11 +185,19 @@
             return;
         }
 
+        localStorage.setItem('ilawaAirData', JSON.stringify(sensorsData));
+        localStorage.setItem('ilawaAirDataTime', now.toString());
+
         document.getElementById('success').style.display = 'block';
         document.getElementById('success').innerHTML = `✅ Pomyślnie załadowano ${sensorsData.length}/${LOCATIONS.length} lokalizacji`;
+
+        setTimeout(() => {
+            document.getElementById('success').style.display = 'none';
+        }, 3000);
+
         renderOverview();
         renderLocations();
-        updateTime();
+        updateTime(now);
     }
 
     function renderOverview() {
@@ -196,12 +229,12 @@
             <div class="card">
                 <div class="card-title">PM2.5 (Średnia)</div>
                 <div class="card-value">${round(pm25/count)}</div>
-                <div class="info">µg/m³</div>
+                <div class="info">µg/m³ (${getWHOPercentage(pm25/count, 15)}% normy WHO)</div>
             </div>
             <div class="card">
                 <div class="card-title">PM10 (Średnia)</div>
                 <div class="card-value">${round(pm10/count)}</div>
-                <div class="info">µg/m³</div>
+                <div class="info">µg/m³ (${getWHOPercentage(pm10/count, 45)}% normy WHO)</div>
             </div>
             <div class="card">
                 <div class="card-title">Temperatura (Średnia)</div>
@@ -228,13 +261,13 @@
             container.innerHTML += `
                 <div class="card">
                     <div class="location">📍 ${s.name}</div>
-                    <img src="${iconUrl}" style="width:60px; height:60px; margin-bottom:0.5rem;">
+                    <img src="${iconUrl}" alt="Ikona pogody" style="width:60px; height:60px; margin-bottom:0.5rem;">
                     <div class="card-title">AQI</div>
                     <div class="card-value">${s.aqi}/5</div>
                     <div class="status ${status.class}" style="margin-bottom:1rem;">${status.status}</div>
                     <div style="font-size:0.9rem;">
-                        <div>PM2.5: <strong>${round(s.components.pm2_5)}</strong> µg/m³</div>
-                        <div>PM10: <strong>${round(s.components.pm10)}</strong> µg/m³</div>
+                        <div>PM2.5: <strong>${round(s.components.pm2_5)}</strong> µg/m³ (${getWHOPercentage(s.components.pm2_5, 15)}% WHO)</div>
+                        <div>PM10: <strong>${round(s.components.pm10)}</strong> µg/m³ (${getWHOPercentage(s.components.pm10, 45)}% WHO)</div>
                         <div>Temp: <strong>${round(s.weather.main.temp)}°C</strong></div>
                         <div>Wilg: <strong>${s.weather.main.humidity}%</strong></div>
                     </div>
@@ -243,8 +276,9 @@
         });
     }
 
-    function updateTime() {
-        document.getElementById('updateTime').textContent = new Date().toLocaleString('pl-PL');
+    function updateTime(timestamp) {
+        const date = timestamp ? new Date(timestamp) : new Date();
+        document.getElementById('updateTime').textContent = date.toLocaleString('pl-PL');
     }
 
     loadData();
