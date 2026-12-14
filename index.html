@@ -1,288 +1,296 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Iława Air Dashboard</title>
-    <style>
-        :root {
-            --primary: #2c3e50;
-            --accent: #3498db;
-            --good: #2ecc71;
-            --fair: #f1c40f;
-            --moderate: #e67e22;
-            --poor: #e74c3c;
-            --very-poor: #8e44ad;
-            --bg: #f4f7f6;
-        }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; color: var(--primary); }
-        header { background: var(--primary); color: white; padding: 1rem; text-align: center; }
-        nav { display: flex; justify-content: center; gap: 1rem; padding: 1rem; background: white; }
-        .nav-btn { padding: 0.5rem 1rem; border: none; background: #eee; cursor: pointer; border-radius: 4px; }
-        .nav-btn.active { background: var(--accent); color: white; }
-        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
-        .section { display: none; }
-        .section.active { display: block; }
-        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-        .card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-        .card-title { font-size: 0.85rem; text-transform: uppercase; color: #7f8c8d; margin-bottom: 0.5rem; }
-        .card-value { font-size: 2.2rem; font-weight: bold; margin: 0.5rem 0; }
-        .status { padding: 0.4rem 0.8rem; border-radius: 20px; color: white; font-weight: bold; display: inline-block; font-size: 0.85rem; }
-        .status-good { background: var(--good); }
-        .status-fair { background: var(--fair); color: #333; }
-        .status-moderate { background: var(--moderate); }
-        .status-poor { background: var(--poor); }
-        .status-very-poor { background: var(--very-poor); }
-        .info { font-size: 0.9rem; color: #7f8c8d; margin-top: 0.5rem; }
-        #loading { text-align: center; padding: 2rem; font-size: 1.1rem; }
-        #error { background: #fce4e4; color: #c41e3a; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
-        #success { background: #e8f5e9; color: #2e7d32; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
-        .meta { text-align: center; margin-top: 2rem; font-size: 0.8rem; color: #7f8c8d; }
-        .location { font-weight: 600; margin-bottom: 0.5rem; }
-        @media (max-width: 600px) { .dashboard { grid-template-columns: 1fr; } }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iława Air Dashboard — monitoring powietrza</title>
+<meta name="description" content="Monitoring powietrza i pogody w Iławie: europejski AQI, PM2.5, PM10, temperatura i wilgotność. Dane Open-Meteo (model CAMS), bez klucza API.">
+<style>
+  :root{
+    --ink:#0B1D2A; --blue:#1B6CA8; --ice:#A8D8EA; --orange:#FF6B35;
+    --bg:#EAF4F8; --card:#FFFFFF; --muted:#33566B;
+    --good:#1E7A46; --fair:#8A6D00; --moderate:#B3540A; --poor:#B3261E; --very-poor:#6A1B9A;
+  }
+  *{box-sizing:border-box}
+  body{font-family:Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);margin:0;line-height:1.45}
+  header{background:var(--ink);color:#fff;padding:2rem 1rem 1.5rem;border-bottom:6px solid var(--orange)}
+  header h1{font-size:clamp(2rem,7vw,3.4rem);font-weight:900;letter-spacing:-.02em;margin:0;text-transform:uppercase}
+  header h1 .accent{color:var(--orange)}
+  header p{margin:.5rem 0 0;color:var(--ice);font-weight:600}
+  nav{display:flex;gap:.75rem;padding:1rem;flex-wrap:wrap;max-width:1200px;margin:0 auto}
+  .nav-btn{padding:.6rem 1.1rem;border:3px solid var(--ink);background:#fff;color:var(--ink);font:inherit;font-weight:800;cursor:pointer;box-shadow:4px 4px 0 var(--ink)}
+  .nav-btn.active{background:var(--orange);color:var(--ink)}
+  .nav-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+  .container{max-width:1200px;margin:0 auto;padding:0 1rem 2rem}
+  .section{display:none}.section.active{display:block}
+  .dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.25rem}
+  .card{background:var(--card);border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink);padding:1.25rem}
+  .card-title{font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .card-value{font-size:2.6rem;font-weight:900;letter-spacing:-.02em;margin:.35rem 0}
+  .card-value small{font-size:1.1rem;font-weight:800;color:var(--muted)}
+  .status{display:inline-block;padding:.3rem .7rem;border:2px solid var(--ink);color:#fff;font-weight:800;font-size:.85rem}
+  .status-good{background:var(--good)} .status-fair{background:var(--fair)}
+  .status-moderate{background:var(--moderate)} .status-poor{background:var(--poor)}
+  .status-very-poor{background:var(--very-poor)} .status-unknown{background:var(--muted)}
+  .info{font-size:.92rem;color:var(--muted);margin-top:.5rem;font-weight:600}
+  .location{font-weight:900;font-size:1.05rem;margin-bottom:.5rem}
+  .weather{font-size:2rem;line-height:1;margin:.25rem 0}
+  .rows{font-size:.95rem;display:grid;gap:.3rem;margin-top:.75rem}
+  #loading{text-align:center;padding:2rem;font-weight:800}
+  #error{background:#fff;border:3px solid var(--poor);box-shadow:6px 6px 0 var(--poor);color:var(--poor);padding:1rem;margin-bottom:1rem;font-weight:700}
+  #success{background:#fff;border:3px solid var(--good);box-shadow:6px 6px 0 var(--good);color:var(--good);padding:1rem;margin-bottom:1rem;font-weight:700}
+  .meta{margin-top:2rem;font-size:.9rem;color:var(--muted);font-weight:600;border-top:3px solid var(--ink);padding-top:1rem}
+  .meta a{color:var(--blue)}
+  @media (max-width:600px){.dashboard{grid-template-columns:1fr}.card-value{font-size:2.2rem}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
 </head>
 <body>
 
 <header>
-    <h1>Monitoring Powietrza Iława</h1>
-    <p>Dane z OpenWeatherMap API - Pogoda & Jakość Powietrza</p>
+  <h1>Monitoring powietrza <span class="accent">Iława</span></h1>
+  <p>Dane Open-Meteo (model CAMS) — pogoda i jakość powietrza, bez klucza API</p>
 </header>
 
-<nav>
-    <button class="nav-btn active" onclick="switchView(event, 'overview')">Przegląd</button>
-    <button class="nav-btn" onclick="switchView(event, 'locations')">Lokalizacje</button>
+<nav aria-label="Widoki">
+  <button class="nav-btn active" onclick="switchView(event,'overview')" aria-pressed="true">Przegląd</button>
+  <button class="nav-btn" onclick="switchView(event,'locations')" aria-pressed="false">Lokalizacje</button>
 </nav>
 
 <div class="container">
-    <div id="loading" style="display:none">Pobieranie danych z OpenWeatherMap... ⏳</div>
-    <div id="error" style="display:none"></div>
-    <div id="success" style="display:none"></div>
+  <div id="loading" role="status">Pobieranie danych z Open-Meteo…</div>
+  <div id="error" role="alert" style="display:none"></div>
+  <div id="success" role="status" style="display:none"></div>
 
-    <section id="overview" class="section active">
-        <div id="overviewDashboard" class="dashboard"></div>
-    </section>
+  <section id="overview" class="section active" aria-label="Przegląd">
+    <div id="overviewDashboard" class="dashboard"></div>
+  </section>
 
-    <section id="locations" class="section">
-        <div id="locationsDashboard" class="dashboard"></div>
-    </section>
+  <section id="locations" class="section" aria-label="Lokalizacje">
+    <div id="locationsDashboard" class="dashboard"></div>
+  </section>
 
-    <div class="meta">
-        Ostatnia aktualizacja: <span id="updateTime">---</span>
-    </div>
+  <div class="meta">
+    Ostatnia aktualizacja: <span id="updateTime">brak danych</span><br>
+    Źródło: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> — prognoza pogody i model jakości powietrza CAMS (wartości modelowane, nie pomiar ze stacji). Limity WHO: PM2.5 15 µg/m³, PM10 45 µg/m³ (średnia dobowa).
+  </div>
 </div>
 
 <script>
-    const API_KEY = 'a10f3f5bc4e49d743543e8536d07faa1';
-    const LOCATIONS = [
-        { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
-        { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
-        { name: "Urząd Miasta Iławy", lat: 53.5950, lng: 19.5650 },
-        { name: "Park Miejski", lat: 53.5920, lng: 19.5720 },
-        { name: "Dworzec Kolejowy", lat: 53.5880, lng: 19.5670 },
-        { name: "Centrum Handlowe", lat: 53.5960, lng: 19.5730 }
-    ];
+  const LOCATIONS = [
+    { name: "Szkoła Podstawowa nr 1", lat: 53.5941, lng: 19.5681 },
+    { name: "Kościół Wniebowzięcia", lat: 53.5900, lng: 19.5700 },
+    { name: "Urząd Miasta Iławy", lat: 53.5950, lng: 19.5650 },
+    { name: "Park Miejski", lat: 53.5920, lng: 19.5720 },
+    { name: "Dworzec Kolejowy", lat: 53.5880, lng: 19.5670 },
+    { name: "Centrum Handlowe", lat: 53.5960, lng: 19.5730 }
+  ];
+  const CACHE_KEY = 'ilawaAirDataOpenMeteo';
+  const CACHE_TIME_KEY = 'ilawaAirDataOpenMeteoTime';
+  const CACHE_TTL = 900000; // 15 min
 
-    let sensorsData = [];
+  let sensorsData = [];
 
-    function switchView(event, viewId) {
-        document.querySelectorAll('.section').forEach(el => el.style.display = 'none');
-        document.getElementById(viewId).style.display = 'block';
-        document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-        event.currentTarget.classList.add('active');
-    }
+  function switchView(event, viewId) {
+    document.querySelectorAll('.section').forEach(el => el.classList.toggle('active', el.id === viewId));
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      const active = btn === event.currentTarget;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
 
-    function getWHOPercentage(value, limit) {
-        return Math.round((value / limit) * 100);
-    }
+  function getWHOPercentage(value, limit) {
+    return Math.round((value / limit) * 100);
+  }
 
-    function getAQILevel(aqi) {
-        switch(aqi) {
-            case 1: return { status: "Dobra", class: "status-good" };
-            case 2: return { status: "Zadowalająca", class: "status-fair" };
-            case 3: return { status: "Umiarkowana", class: "status-moderate" };
-            case 4: return { status: "Słaba", class: "status-poor" };
-            case 5: return { status: "Bardzo zła", class: "status-very-poor" };
-            default: return { status: "Nieznana", class: "" };
-        }
-    }
+  // Europejski indeks jakości powietrza (EAQI): 0–20 dobra, 20–40 zadowalająca,
+  // 40–60 umiarkowana, 60–80 słaba, 80–100 bardzo słaba, >100 skrajnie słaba.
+  function getAQILevel(aqi) {
+    if (aqi == null || !Number.isFinite(aqi)) return { status: "Brak danych", class: "status-unknown" };
+    if (aqi <= 20) return { status: "Dobra", class: "status-good" };
+    if (aqi <= 40) return { status: "Zadowalająca", class: "status-fair" };
+    if (aqi <= 60) return { status: "Umiarkowana", class: "status-moderate" };
+    if (aqi <= 80) return { status: "Słaba", class: "status-poor" };
+    return { status: "Bardzo zła", class: "status-very-poor" };
+  }
 
-    function round(val) {
-        return Math.round(val * 10) / 10;
-    }
+  function round(val) {
+    return val == null || !Number.isFinite(val) ? null : Math.round(val * 10) / 10;
+  }
 
-    async function fetchWeatherData(lat, lng) {
-        const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${API_KEY}&units=metric&lang=pl`;
-        const pollutionUrl = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lng}&appid=${API_KEY}`;
+  function fmt(val, suffix = '') {
+    const r = round(val);
+    return r == null ? 'brak danych' : `${r}${suffix}`;
+  }
 
-        try {
-            const [weatherRes, pollutionRes] = await Promise.all([
-                fetch(weatherUrl),
-                fetch(pollutionUrl)
-            ]);
+  // Kody pogody WMO z Open-Meteo -> opis i symbol.
+  function weatherInfo(code) {
+    const map = {
+      0: ['☀️', 'Bezchmurnie'], 1: ['🌤️', 'Przeważnie słonecznie'], 2: ['⛅', 'Częściowe zachmurzenie'],
+      3: ['☁️', 'Pochmurno'], 45: ['🌫️', 'Mgła'], 48: ['🌫️', 'Mgła osadzająca szadź'],
+      51: ['🌦️', 'Słaba mżawka'], 53: ['🌦️', 'Mżawka'], 55: ['🌦️', 'Gęsta mżawka'],
+      61: ['🌧️', 'Słaby deszcz'], 63: ['🌧️', 'Deszcz'], 65: ['🌧️', 'Silny deszcz'],
+      66: ['🌧️', 'Marznący deszcz'], 67: ['🌧️', 'Silny marznący deszcz'],
+      71: ['🌨️', 'Słaby śnieg'], 73: ['🌨️', 'Śnieg'], 75: ['❄️', 'Silny śnieg'], 77: ['🌨️', 'Krupa śnieżna'],
+      80: ['🌦️', 'Przelotny deszcz'], 81: ['🌦️', 'Przelotny deszcz'], 82: ['⛈️', 'Ulewa'],
+      85: ['🌨️', 'Przelotny śnieg'], 86: ['🌨️', 'Silny przelotny śnieg'],
+      95: ['⛈️', 'Burza'], 96: ['⛈️', 'Burza z gradem'], 99: ['⛈️', 'Silna burza z gradem']
+    };
+    return map[code] || ['🌡️', 'Pogoda'];
+  }
 
-            if (!weatherRes.ok) {
-                throw new Error(`Weather API HTTP ${weatherRes.status}`);
-            }
-            if (!pollutionRes.ok) {
-                throw new Error(`Pollution API HTTP ${pollutionRes.status}`);
-            }
+  async function fetchAllData() {
+    const lats = LOCATIONS.map(l => l.lat).join(',');
+    const lngs = LOCATIONS.map(l => l.lng).join(',');
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Europe%2FWarsaw`;
+    const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats}&longitude=${lngs}&current=pm10,pm2_5,european_aqi&timezone=Europe%2FWarsaw`;
 
-            const weather = await weatherRes.json();
-            const pollution = await pollutionRes.json();
+    const [weatherRes, airRes] = await Promise.all([fetch(weatherUrl), fetch(airUrl)]);
+    if (!weatherRes.ok) throw new Error(`Open-Meteo pogoda HTTP ${weatherRes.status}`);
+    if (!airRes.ok) throw new Error(`Open-Meteo powietrze HTTP ${airRes.status}`);
 
-            return {
-                weather,
-                aqi: pollution.list[0].main.aqi,
-                components: pollution.list[0].components
-            };
-        } catch (e) {
-            console.error(`Fetch error for [${lat}, ${lng}]:`, e.message);
-            return null;
-        }
-    }
+    const weather = await weatherRes.json();
+    const air = await airRes.json();
+    const weatherList = Array.isArray(weather) ? weather : [weather];
+    const airList = Array.isArray(air) ? air : [air];
 
-    async function loadData() {
-        document.getElementById('loading').style.display = 'block';
-        document.getElementById('error').style.display = 'none';
-        document.getElementById('success').style.display = 'none';
+    return LOCATIONS.map((loc, i) => ({
+      ...loc,
+      temp: weatherList[i]?.current?.temperature_2m ?? null,
+      humidity: weatherList[i]?.current?.relative_humidity_2m ?? null,
+      weatherCode: weatherList[i]?.current?.weather_code ?? null,
+      aqi: airList[i]?.current?.european_aqi ?? null,
+      pm25: airList[i]?.current?.pm2_5 ?? null,
+      pm10: airList[i]?.current?.pm10 ?? null
+    }));
+  }
 
-        const cachedData = localStorage.getItem('ilawaAirData');
-        const cacheTime = localStorage.getItem('ilawaAirDataTime');
-        const now = new Date().getTime();
+  function showSuccess(text) {
+    const el = document.getElementById('success');
+    el.style.display = 'block';
+    el.textContent = text;
+    setTimeout(() => { el.style.display = 'none'; }, 3000);
+  }
 
-        if (cachedData && cacheTime && (now - parseInt(cacheTime)) < 900000) {
-            sensorsData = JSON.parse(cachedData);
-            document.getElementById('loading').style.display = 'none';
-            document.getElementById('success').style.display = 'block';
-            document.getElementById('success').innerHTML = `✅ Pomyślnie załadowano dane (z pamięci podręcznej)`;
+  async function loadData() {
+    const loading = document.getElementById('loading');
+    const error = document.getElementById('error');
+    loading.style.display = 'block';
+    error.style.display = 'none';
+    document.getElementById('success').style.display = 'none';
 
-            setTimeout(() => {
-                document.getElementById('success').style.display = 'none';
-            }, 3000);
-
-            renderOverview();
-            renderLocations();
-            updateTime(parseInt(cacheTime));
-            return;
-        }
-
-        sensorsData = [];
-
-        for (const loc of LOCATIONS) {
-            const data = await fetchWeatherData(loc.lat, loc.lng);
-            if (data) {
-                sensorsData.push({ ...loc, ...data });
-            }
-            await new Promise(r => setTimeout(r, 300));
-        }
-
-        document.getElementById('loading').style.display = 'none';
-
-        if (sensorsData.length === 0) {
-            document.getElementById('error').style.display = 'block';
-            document.getElementById('error').innerHTML = `<strong>Błąd: Brak danych</strong><br>Klucz API: ${API_KEY}<br>Sprawdź konsolę (F12) dla szczegółów błędów.`;
-            return;
-        }
-
-        localStorage.setItem('ilawaAirData', JSON.stringify(sensorsData));
-        localStorage.setItem('ilawaAirDataTime', now.toString());
-
-        document.getElementById('success').style.display = 'block';
-        document.getElementById('success').innerHTML = `✅ Pomyślnie załadowano ${sensorsData.length}/${LOCATIONS.length} lokalizacji`;
-
-        setTimeout(() => {
-            document.getElementById('success').style.display = 'none';
-        }, 3000);
-
+    const now = Date.now();
+    try {
+      const cachedData = localStorage.getItem(CACHE_KEY);
+      const cacheTime = parseInt(localStorage.getItem(CACHE_TIME_KEY) || '0', 10);
+      if (cachedData && cacheTime && (now - cacheTime) < CACHE_TTL) {
+        sensorsData = JSON.parse(cachedData);
+        loading.style.display = 'none';
+        showSuccess('✅ Załadowano dane (z pamięci podręcznej)');
         renderOverview();
         renderLocations();
-        updateTime(now);
+        updateTime(cacheTime);
+        return;
+      }
+    } catch (e) { /* uszkodzony cache -> pobierz świeże dane */ }
+
+    try {
+      sensorsData = await fetchAllData();
+    } catch (e) {
+      console.error('Fetch error:', e.message);
+      loading.style.display = 'none';
+      error.style.display = 'block';
+      error.innerHTML = '<strong>Brak danych</strong><br>Nie udało się pobrać danych z Open-Meteo. Spróbuj ponownie za chwilę.';
+      document.getElementById('updateTime').textContent = 'brak danych';
+      return;
     }
 
-    function renderOverview() {
-        const container = document.getElementById('overviewDashboard');
-        container.innerHTML = '';
+    loading.style.display = 'none';
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(sensorsData));
+      localStorage.setItem(CACHE_TIME_KEY, String(now));
+    } catch (e) { /* brak miejsca w localStorage nie blokuje wyświetlania */ }
 
-        let sumAQI = 0, pm25 = 0, pm10 = 0, temp = 0, hum = 0, count = 0;
+    showSuccess(`✅ Załadowano ${sensorsData.length}/${LOCATIONS.length} lokalizacji`);
+    renderOverview();
+    renderLocations();
+    updateTime(now);
+  }
 
-        sensorsData.forEach(s => {
-            sumAQI += s.aqi || 0;
-            pm25 += (s.components.pm2_5 || 0);
-            pm10 += (s.components.pm10 || 0);
-            temp += (s.weather.main.temp || 0);
-            hum += (s.weather.main.humidity || 0);
-            count++;
-        });
+  function avg(values) {
+    const ok = values.filter(v => v != null && Number.isFinite(v));
+    return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
+  }
 
-        if (count === 0) return;
+  function renderOverview() {
+    const container = document.getElementById('overviewDashboard');
+    const avgAQI = avg(sensorsData.map(s => s.aqi));
+    const avgPM25 = avg(sensorsData.map(s => s.pm25));
+    const avgPM10 = avg(sensorsData.map(s => s.pm10));
+    const avgTemp = avg(sensorsData.map(s => s.temp));
+    const avgHum = avg(sensorsData.map(s => s.humidity));
+    const status = getAQILevel(avgAQI);
 
-        const avgAQI = Math.round(sumAQI / count);
-        const status = getAQILevel(avgAQI);
+    container.innerHTML = `
+      <div class="card">
+        <div class="card-title">Jakość powietrza — europejski AQI (średnia)</div>
+        <div class="card-value">${avgAQI == null ? 'brak danych' : Math.round(avgAQI)}</div>
+        <span class="status ${status.class}">${status.status}</span>
+      </div>
+      <div class="card">
+        <div class="card-title">PM2.5 (średnia)</div>
+        <div class="card-value">${fmt(avgPM25)} <small>µg/m³</small></div>
+        <div class="info">${avgPM25 == null ? 'brak danych' : `${getWHOPercentage(avgPM25, 15)}% normy WHO (15 µg/m³)`}</div>
+      </div>
+      <div class="card">
+        <div class="card-title">PM10 (średnia)</div>
+        <div class="card-value">${fmt(avgPM10)} <small>µg/m³</small></div>
+        <div class="info">${avgPM10 == null ? 'brak danych' : `${getWHOPercentage(avgPM10, 45)}% normy WHO (45 µg/m³)`}</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Temperatura (średnia)</div>
+        <div class="card-value">${fmt(avgTemp, '°C')}</div>
+        <div class="info">Pogoda</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Wilgotność (średnia)</div>
+        <div class="card-value">${fmt(avgHum, '%')}</div>
+        <div class="info">Powietrze</div>
+      </div>
+    `;
+  }
 
-        container.innerHTML = `
-            <div class="card">
-                <div class="card-title">Jakość Powietrza (Średnia)</div>
-                <div class="card-value">${avgAQI}/5</div>
-                <div class="status ${status.class}">${status.status}</div>
-            </div>
-            <div class="card">
-                <div class="card-title">PM2.5 (Średnia)</div>
-                <div class="card-value">${round(pm25/count)}</div>
-                <div class="info">µg/m³ (${getWHOPercentage(pm25/count, 15)}% normy WHO)</div>
-            </div>
-            <div class="card">
-                <div class="card-title">PM10 (Średnia)</div>
-                <div class="card-value">${round(pm10/count)}</div>
-                <div class="info">µg/m³ (${getWHOPercentage(pm10/count, 45)}% normy WHO)</div>
-            </div>
-            <div class="card">
-                <div class="card-title">Temperatura (Średnia)</div>
-                <div class="card-value">${round(temp/count)}°C</div>
-                <div class="info">Pogoda</div>
-            </div>
-            <div class="card">
-                <div class="card-title">Wilgotność (Średnia)</div>
-                <div class="card-value">${round(hum/count)}%</div>
-                <div class="info">Powietrze</div>
-            </div>
-        `;
-    }
+  function renderLocations() {
+    const container = document.getElementById('locationsDashboard');
+    container.innerHTML = sensorsData.map(s => {
+      const status = getAQILevel(s.aqi);
+      const [icon, label] = weatherInfo(s.weatherCode);
+      return `
+        <div class="card">
+          <div class="location">📍 ${s.name}</div>
+          <div class="weather" role="img" aria-label="${label}">${icon}</div>
+          <div class="info">${label}</div>
+          <div class="card-title" style="margin-top:.75rem">Europejski AQI</div>
+          <div class="card-value">${s.aqi == null ? 'brak danych' : Math.round(s.aqi)}</div>
+          <span class="status ${status.class}">${status.status}</span>
+          <div class="rows">
+            <div>PM2.5: <strong>${fmt(s.pm25)}</strong> µg/m³${s.pm25 == null ? '' : ` (${getWHOPercentage(s.pm25, 15)}% WHO)`}</div>
+            <div>PM10: <strong>${fmt(s.pm10)}</strong> µg/m³${s.pm10 == null ? '' : ` (${getWHOPercentage(s.pm10, 45)}% WHO)`}</div>
+            <div>Temp: <strong>${fmt(s.temp, '°C')}</strong></div>
+            <div>Wilg: <strong>${fmt(s.humidity, '%')}</strong></div>
+          </div>
+        </div>`;
+    }).join('');
+  }
 
-    function renderLocations() {
-        const container = document.getElementById('locationsDashboard');
-        container.innerHTML = '';
+  function updateTime(timestamp) {
+    document.getElementById('updateTime').textContent =
+      new Date(timestamp).toLocaleString('pl-PL');
+  }
 
-        sensorsData.forEach(s => {
-            const status = getAQILevel(s.aqi);
-            const icon = s.weather.weather[0].icon;
-            const iconUrl = `https://openweathermap.org/img/wn/${icon}@2x.png`;
-
-            container.innerHTML += `
-                <div class="card">
-                    <div class="location">📍 ${s.name}</div>
-                    <img src="${iconUrl}" alt="Ikona pogody" style="width:60px; height:60px; margin-bottom:0.5rem;">
-                    <div class="card-title">AQI</div>
-                    <div class="card-value">${s.aqi}/5</div>
-                    <div class="status ${status.class}" style="margin-bottom:1rem;">${status.status}</div>
-                    <div style="font-size:0.9rem;">
-                        <div>PM2.5: <strong>${round(s.components.pm2_5)}</strong> µg/m³ (${getWHOPercentage(s.components.pm2_5, 15)}% WHO)</div>
-                        <div>PM10: <strong>${round(s.components.pm10)}</strong> µg/m³ (${getWHOPercentage(s.components.pm10, 45)}% WHO)</div>
-                        <div>Temp: <strong>${round(s.weather.main.temp)}°C</strong></div>
-                        <div>Wilg: <strong>${s.weather.main.humidity}%</strong></div>
-                    </div>
-                </div>
-            `;
-        });
-    }
-
-    function updateTime(timestamp) {
-        const date = timestamp ? new Date(timestamp) : new Date();
-        document.getElementById('updateTime').textContent = date.toLocaleString('pl-PL');
-    }
-
-    loadData();
-    setInterval(loadData, 900000);
+  loadData();
+  setInterval(loadData, CACHE_TTL);
 </script>
 </body>
 </html>
